@@ -44,6 +44,19 @@ See [DEPENDENCIES.md](../DEPENDENCIES.md).
    approved network bypasses. Keep challenge keys, policies and address inventories
    in private operational records.
 
+## Maintenance notice
+
+Use the [standalone archive notice](../support/maintenance/index.html) as the
+body of a web-tier HTTP 503 response. The page includes the theme logo and
+styling and renders without Pawtucket or network requests. Set
+`Cache-Control: no-store` at the web tier and add `Retry-After` when a reliable
+retry time is available.
+
+For a search-only pause, apply the notice to search and browse routes. Confirm
+that an existing issue link opens and that the exact-path static media guard
+continues to authorize only listed media. After maintenance, confirm that search
+and browse return normal responses.
+
 ## Completed archive media map
 
 The once-per-minute map refresh was temporary import support. With the newspaper
