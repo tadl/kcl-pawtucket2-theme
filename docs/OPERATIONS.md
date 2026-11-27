@@ -52,10 +52,11 @@ styling and renders without Pawtucket or network requests. Set
 `Cache-Control: no-store` at the web tier and add `Retry-After` when a reliable
 retry time is available.
 
-For a search-only pause, apply the notice to search and browse routes. Confirm
-that an existing issue link opens and that the exact-path static media guard
-continues to authorize only listed media. After maintenance, confirm that search
-and browse return normal responses.
+For a search-only pause, apply the notice to Search and MultiSearch routes.
+Confirm that Browse all opens from the notice, pagination works, an existing
+issue link opens, and the exact-path static media guard continues to authorize
+only listed media. After maintenance, confirm that keyword searches and decade
+shortcuts return normal results.
 
 ## Completed archive media map
 

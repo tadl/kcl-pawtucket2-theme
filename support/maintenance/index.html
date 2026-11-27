@@ -10,6 +10,7 @@
 		:root {
 			--navy: #243f5d;
 			--green: #267a38;
+			--link: #006048;
 			--ink: #293943;
 			--muted: #52616b;
 			--surface: #f2f5f2;
@@ -75,6 +76,15 @@
 		.notice p + p {
 			margin-top: .75rem;
 		}
+		.notice a {
+			color: var(--link);
+			font-weight: 700;
+			text-decoration: underline;
+		}
+		.notice a:focus-visible {
+			outline: 3px solid #c55b00;
+			outline-offset: 4px;
+		}
 	</style>
 </head>
 <body>
@@ -86,9 +96,9 @@
 	</header>
 	<main class="shell">
 		<section class="notice" aria-labelledby="notice-title">
-			<h1 id="notice-title">Search and browse are temporarily unavailable</h1>
-			<p>The newspaper archive is undergoing maintenance. Please check back later to search or browse.</p>
-			<p>If you have a saved link to a newspaper issue, try opening it directly.</p>
+			<h1 id="notice-title">Keyword search is temporarily unavailable</h1>
+			<p>Decade shortcuts are also paused during maintenance. Direct links to newspaper issues still work.</p>
+			<p><a href="/Browse/objects/clear/1">Browse all newspaper issues</a></p>
 		</section>
 	</main>
 </body>
