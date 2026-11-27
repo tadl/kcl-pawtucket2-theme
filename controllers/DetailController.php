@@ -135,6 +135,9 @@ class DetailController extends FindController {
 		if ($this->request->getActionExtra() == 'DownloadAttributeMedia') {
 			return $this->DownloadAttributeMedia();
 		}
+		if ($this->request->getActionExtra() == 'DownloadAttributeFile') {
+			return $this->DownloadAttributeFile();
+		}
 
 		// Legacy summaries can expose arbitrary display fields or older cached PDFs.
 		if ($this->request->getParameter('view', pString) === 'pdf') {
@@ -361,7 +364,7 @@ class DetailController extends FindController {
 					array_merge($options, $media_display_info,
 						[
 							'display' => 'detail',
-							'showAnnotations' => true,
+							'showAnnotations' => (bool)($options['enableAnnotations'] ?? false),
 							'defaultAnnotationID' => $default_annotation_id,	// jump to specific annotation?
 							'startTimecode' => $start_timecode,				// jump to specific time?
 							'primaryOnly' => caGetOption('representationViewerPrimaryOnly', $options, false),
@@ -578,10 +581,12 @@ class DetailController extends FindController {
 	 *
 	 */
 	public function GetTimebasedRepresentationAnnotationList() {
-		$id 					= $this->request->getParameter('id', pInteger);
 		$representation_id 		= $this->request->getParameter('representation_id', pInteger);
 		tadlRequireCatalogueRecord($this->request, 'ca_object_representations', $representation_id);
-		$detail_type			= $this->request->getParameter('context', pString);
+		$t_rep = new ca_object_representations($representation_id);
+		if (!$this->canViewAnnotations($t_rep)) { return $this->detailNotFound(); }
+
+		$detail_type			= $this->request->getParameter('context', pString) ?: 'objects';
 		$default_annotation_id 	= $this->request->getParameter('default_annotation_id', pInteger);
 		$start_timecode 		= $this->request->getParameter('start_timecode', pString);
 
@@ -592,17 +597,11 @@ class DetailController extends FindController {
 		}
 		$detail_options 		= (isset($this->opa_detail_types[$detail_type]['options']) && is_array($this->opa_detail_types[$detail_type]['options'])) ? $this->opa_detail_types[$detail_type]['options'] : array();
 
-		if(!$id) { $id = 0; }
-		$t_rep = new ca_object_representations($representation_id);
-		if (!$t_rep->getPrimaryKey()) {
-			$this->postError(1100, _t('Invalid object/representation'), 'DetailController->GetTimebasedRepresentationAnnotationList');
-			return;
-		}
-
-		if (!($vs_template = $detail_options['displayAnnotationTemplate'])) { $vs_template = '^ca_representation_annotations.preferred_labels.name'; }
+		$vs_template = $detail_options['displayAnnotationTemplate'] ?? '^ca_representation_annotations.preferred_labels.name';
 
 		$props = $t_rep->getMediaInfo('media', 'original', 'PROPERTIES');
 		$annotation_list = $annotation_times = array();
+		$qr_annotations = null;
 		if (
 			is_array($annotations = $t_rep->getAnnotations(array('idsOnly' => true))) //$t_rep->get('ca_representation_annotations.annotation_id', array('returnAsArray' => true)))
 			&&
@@ -661,15 +660,13 @@ class DetailController extends FindController {
 
 		$pn_object_id = $this->request->getParameter('object_id', pInteger);
 		$pb_exclude_ancestors = $this->request->getParameter('exclude_ancestors', pInteger);
-		$pn_value_id = $this->request->getParameter('value_id', pInteger);
-		if ($pn_value_id) {
-			return $this->DownloadAttributeMedia();
+		if ($this->request->getParameter('value_id', pInteger)) {
+			return $this->detailNotFound();
 		}
 		tadlRequireCatalogueRecord($this->request, 'ca_objects', $pn_object_id);
 		$t_object = new ca_objects($pn_object_id);
-		if (!($vn_object_id = $t_object->getPrimaryKey())) { return; }
-		if(sizeof($this->opa_access_values) && (!in_array($t_object->get("access"), $this->opa_access_values))){
-			return;
+		if (!$this->isReadableDetailRecord($t_object, 'ca_object_representations')) {
+			return $this->detailNotFound();
 		}
 
 		$ps_version = $this->request->getParameter('version', pString);
@@ -705,13 +702,15 @@ class DetailController extends FindController {
 
 		foreach($va_child_ids as $vn_object_id) {
 			$t_child_object = new ca_objects($vn_object_id);
-			if (!$t_child_object->getPrimaryKey()) { continue; }
+			if (!$this->isReadableDetailRecord($t_child_object, 'ca_object_representations')) { continue; }
 
 			$va_reps = $t_child_object->getRepresentations(array($ps_version), null, array("checkAccess" => $this->opa_access_values));
 			$vs_idno = $t_child_object->get('idno');
 
 			foreach($va_reps as $vn_representation_id => $va_rep) {
-				$va_rep_info = $va_rep['info'][$ps_version];
+				$t_rep = new ca_object_representations($vn_representation_id);
+				$va_rep_info = $va_rep['info'][$ps_version] ?? null;
+				if (!$va_rep_info || !$this->canDownloadRepresentation($t_child_object, $t_rep, $ps_version)) { continue; }
 
 				$vs_filename = caGetRepresentationDownloadFileName('ca_objects', ['idno' => $vs_idno, 'index' => $vn_c, 'version' => $ps_version, 'extension' => $va_rep_info['EXTENSION'], 'original_filename' => $va_rep['info']['original_filename'], 'representation_id' => $vn_representation_id]);
 
@@ -720,7 +719,6 @@ class DetailController extends FindController {
 
 				//
 				// Perform metadata embedding
-				$t_rep = new ca_object_representations($va_rep['representation_id']);
 				if (!($vs_path = $this->ops_tmp_download_file_path = caEmbedMediaMetadataIntoFile($t_rep, $ps_version))) {
 					$vs_path = $t_rep->getMediaPath('media', $ps_version);
 				}
@@ -732,6 +730,7 @@ class DetailController extends FindController {
 
 		// Allow plugins to modify file path list
 		$va_file_paths = $o_app_plugin_manager->hookDetailDownloadMediaFilePaths($va_file_paths);
+		if (!$va_file_paths) { return $this->detailNotFound(); }
 
 		if (sizeof($va_file_paths) > 1) {
 			if (!($vn_limit = ini_get('max_execution_time'))) { $vn_limit = 30; }
@@ -768,13 +767,13 @@ class DetailController extends FindController {
 			return;
 		}
 
-		$ps_context = $this->request->getParameter('context', pString);
+		$ps_context = $this->request->getParameter('context', pString) ?: 'objects';
 
 		if ($ps_context == 'gallery') {
 			$va_context = [
 				'table' => 'ca_objects'
 			];
-		} elseif (!is_array($va_context = $this->opa_detail_types[$ps_context])) {
+		} elseif (!is_array($va_context = $this->opa_detail_types[$ps_context] ?? null)) {
 			throw new ApplicationException(_t('Invalid context'));
 		}
 
@@ -787,45 +786,26 @@ class DetailController extends FindController {
 			$vn_object_id = $this->request->getParameter('id', pInteger);
 		}
 		$t_instance->load($vn_object_id);
-		if (!$t_instance->isLoaded()) {
-			throw new ApplicationException(_t('Cannot download media'));
-		}
-		tadlRequireCatalogueRecord($this->request, $va_context['table'], $t_instance->getPrimaryKey());
-		if(sizeof($this->opa_access_values) && (!in_array($t_instance->get("access"), $this->opa_access_values))){
-			return;
-		}
-		$pn_representation_id = $this->request->getParameter('representation_id', pInteger);
-		$ps_version = $this->request->getParameter('version', pString);
+		if (!$this->isReadableDetailRecord($t_instance, 'ca_object_representations')) { return $this->detailNotFound(); }
+		$pn_representation_id = (int)$this->request->getParameter('representation_id', pInteger);
+		$attached = (array)$t_instance->getRepresentationIDs(['checkAccess' => $this->opa_access_values]);
+		if (!isset($attached[$pn_representation_id])) { return $this->detailNotFound(); }
 
-		$this->view->setVar('representation_id', $pn_representation_id);
 		$t_rep = new ca_object_representations($pn_representation_id);
-		if(sizeof($this->opa_access_values) && (!in_array($t_rep->get("access"), $this->opa_access_values))){
-			return;
+		$ps_version = $this->request->getParameter('version', pString) ?: 'original';
+		if (!$this->canDownloadRepresentation($t_instance, $t_rep, $ps_version)
+			|| !in_array($ps_version, (array)$t_rep->getMediaVersions('media'), true)) {
+			return $this->detailNotFound();
 		}
+		$this->view->setVar('representation_id', $pn_representation_id);
 		$this->view->setVar('t_object_representation', $t_rep);
-
-
-		$va_versions = $t_rep->getMediaVersions('media');
-
-		if (!in_array($ps_version, $va_versions)) { $ps_version = $va_versions[0]; }
-
-		$available_versions = caGetAvailableDownloadVersions($this->request, $t_rep->getMediaInfo('media', 'INPUT', 'MIMETYPE'));
-		if(!in_array($ps_version, $available_versions, true)) {
-			return;
-		}
 		$this->view->setVar('version', $ps_version);
 
 		$va_rep_info = $t_rep->getMediaInfo('media', $ps_version);
+		if (!is_array($va_rep_info) || empty($va_rep_info['EXTENSION'])) { return $this->detailNotFound(); }
 		$this->view->setVar('version_info', $va_rep_info);
 
 		$va_info = $t_rep->getMediaInfo('media');
-
-		$vals = ['idno' => $t_instance->get('idno')];
-		foreach(array_merge($va_rep_info, $va_info) as $k => $v) {
-			if (is_array($v)) { continue; }
-			if (strtolower($k) == 'original_filename') { $v = pathinfo($v, PATHINFO_FILENAME); }
-			$vals[strtolower($k)] = preg_replace('![^A-Za-z0-9_\-]+!', '_', $v);
-		}
 
 		$vs_filename = caGetRepresentationDownloadFileName($va_context['table'], ['idno' => $t_instance->get('idno'), 'index' => null, 'version' => $ps_version, 'extension' => $va_rep_info['EXTENSION'], 'original_filename' => $va_info['ORIGINAL_FILENAME'], 'representation_id' => $pn_representation_id]);
 		$this->view->setVar('version_download_name', $vs_filename);
@@ -861,283 +841,78 @@ class DetailController extends FindController {
 		$this->response->setHTTPResponseCode(404, 'Not Found');
 	}
 	# -------------------------------------------------------
-	# share - email item
+	# Sharing is disabled for KCL's newspaper detail.
 	# -------------------------------------------------------
-	/**
-	 *
-	 */
-	function ShareForm() {
-		$tablename = $this->request->getParameter('tablename', pString);
-		$item_id = $this->request->getParameter('item_id', pInteger);
-		if(!$t_item = Datamodel::getInstance($tablename, true)) {
-			throw new ApplicationException("Invalid table name ".$tablename." for detail");		// shouldn't happen
-		}
-		if(!$t_item->load($item_id)){
-			throw new ApplicationException("ID does not exist");		// shouldn't happen
-		}
-
-		$this->view->setVar('t_item', $t_item);
-		$this->view->setVar('item_id', $item_id);
-		$this->view->setVar('tablename', $tablename);
-		$this->render("Details/form_share_html.php");
+	public function ShareForm() {
+		return $this->detailNotFound();
 	}
-	# ------------------------------------------------------
-	/**
-	 *
-	 */
+
 	public function SendShare() {
-		$errors = array();
-		$tablename = $this->request->getParameter('tablename', pString);
-		$item_id = $this->request->getParameter('item_id', pInteger);
-		if(!$t_item = Datamodel::getInstance($tablename, true)) {
-			throw new ApplicationException("Invalid table name ".$tablename." for detail");		// shouldn't happen
-		}
-		if(!$t_item->load($item_id)){
-			$this->view->setVar("message", _t("ID does not exist"));
-			$this->render("Form/reload_html.php");
-			return;
-		}
-		$o_purifier = caGetHTMLPurifier();
-		$to_email = $o_purifier->purify($this->request->getParameter('to_email', pString));
-		$from_email = $o_purifier->purify($this->request->getParameter('from_email', pString));
-		$from_name = $o_purifier->purify($this->request->getParameter('from_name', pString));
-		$subject = $o_purifier->purify($this->request->getParameter('subject', pString));
-		$message = $o_purifier->purify($this->request->getParameter('message', pString));
-		$security = $this->request->getParameter('security', pInteger);
-		$sum = $this->request->getParameter('sum', pInteger);
-
-		# --- check vars are set and email addresses are valid
-		$to_email_process = array();
-		if(!$to_email){
-			$errors["to_email"] = _t("Please enter a valid email address or multiple addresses separated by commas");
-		}else{
-			# --- explode on commas to support multiple addresses - then check each one
-			$to_email_process = explode(",", $to_email);
-			foreach($to_email_process as $email_to_verify){
-				$email_to_verify = trim($email_to_verify);
-				if(caCheckEmailAddress($email_to_verify)){
-					$to_email_process[$email_to_verify] = "";
-				}
-			}
-		}
-		if(!$from_email || !caCheckEmailAddress($from_email)){
-			$from_email = "";
-			$errors["from_email"] = _t("Please enter a valid email address");
-		}
-		if(!$from_name){
-			$errors["from_name"] = _t("Please enter your name");
-		}
-		if(!$subject){
-			$errors["subject"] = _t("Please enter a subject");
-		}
-		if(!$message){
-			$errors["message"] = _t("Please enter a message");
-		}
-		if(!$this->request->isLoggedIn()){
-			# --- check for security answer if not logged in
-			if ((!$security)) {
-				$errors["security"] = _t("Please answer the security question.");
-			}else{
-				if($security != $sum){
-					$errors["security"] = _t("Your answer was incorrect, please try again");
-				}
-			}
-		}
-
-		$this->view->setVar('t_item', $t_item);
-		$this->view->setVar('item_id', $item_id);
-		$this->view->setVar('tablename', $tablename);
-
-		if(sizeof($errors) == 0){
-			$o_view = new View($this->request, array($this->request->getViewsDirectoryPath()));
-			$o_view->setVar("item", $t_item);
-			$o_view->setVar("item_id", $item_id);
-			$o_view->setVar("from_name", $from_name);
-			$o_view->setVar("message", $message);
-			$o_view->setVar("detailConfig", $this->config);
-			# -- generate mail text from template - get both html and text versions
-			if($tablename == "ca_objects"){
-				$mail_message_text = $o_view->render("mailTemplates/share_object_email_text.tpl");
-			}else{
-				$mail_message_text = $o_view->render("mailTemplates/share_email_text.tpl");
-			}
-			if($tablename == "ca_objects"){
-				$mail_message_html = $o_view->render("mailTemplates/share_object_email_html.tpl");
-			}else{
-				$mail_message_html = $o_view->render("mailTemplates/share_email_html.tpl");
-			}
-
-			$media = null;
-			if($tablename == "ca_objects"){
-				# --- get media for attachment
-				$media_version = "";
-				# Media representation to email
-				# --- version is set in media_display.conf.
-				if (method_exists($t_item, 'getPrimaryRepresentationInstance')) {
-					if ($t_primary_rep = $t_item->getPrimaryRepresentationInstance()) {
-						if (!sizeof($this->opa_access_values) || in_array($t_primary_rep->get('access'), $this->opa_access_values)) { 		// check rep access
-							$media = array();
-							$rep_display_info = caGetMediaDisplayInfo('email', $t_primary_rep->getMediaInfo('media', 'INPUT', 'MIMETYPE'));
-
-							$media_version = $rep_display_info['display_version'];
-
-							$media['path'] = $t_primary_rep->getMediaPath('media', $media_version);
-							$media_info = $t_primary_rep->getMediaInfo('media');
-
-							if(!($media['name'] = $media_info['ORIGINAL_FILENAME'])){
-								$media['name'] = $media_info[$media_version]['FILENAME'];
-							}
-							# --- this is the mimetype of the version being downloaded
-							$media["mimetype"] = $media_info[$media_version]['MIMETYPE'];
-						}
-					}
-				}
-			}
-
-			if(caSendmail($to_email, array($from_email => $from_name), $subject, $mail_message_text, $mail_message_html, null, null, $media)){
-				$this->view->setVar("message", _t("Your email was sent"));
-				$this->render("Form/reload_html.php");
-				return;
-			}else{
-				$errors["general"] = _t("Your email could not be sent");
-			}
-		}
-		if(sizeof($errors)){
-			# --- there were errors in the form data, so reload form with errors displayed - pass params to preload form
-			$this->view->setVar('to_email', $to_email);
-			$this->view->setVar('from_email', $from_email);
-			$this->view->setVar('from_name', $from_name);
-			$this->view->setVar('subject', $subject);
-			$this->view->setVar('message', $message);
-			$this->view->setVar('errors', $errors);
-
-			$errors["general"] = _t("There were errors in your form");
-			$this->ShareForm();
-		} else {
-			$this->view->setVar("message", _t("Your message was sent"));
-			$this->render("Form/reload_html.php");
-			return;
-		}
+		return $this->detailNotFound();
 	}
 	# -------------------------------------------------------
-	# File attribute bundle download
+	# File and media attribute bundle downloads
 	# -------------------------------------------------------
-	/**
-	 * Initiates user download of file stored in a file attribute, returning file in response to request.
-	 * Adds download output to response directly. No view is used.
-	 *
-	 * @param array $pa_options Array of options passed through to _initView
-	 */
-	public function DownloadAttributeFile($pa_options=null) {
-		if (!($value_id = $this->request->getParameter('value_id', pInteger))) { return; }
-		$t_attr_val = new ca_attribute_values($value_id);
-		if (!$t_attr_val->getPrimaryKey()) { return; }
-		$t_attr = new ca_attributes($t_attr_val->get('attribute_id'));
-		tadlRequireCatalogueRecord($this->request, Datamodel::getTableName($t_attr->get('table_num')), $t_attr->get('row_id'));
-
-		$table_num = Datamodel::getTableNum($this->ops_table_name);
-		if ($t_attr->get('table_num') !=  $table_num) {
-			$this->response->setRedirect($this->request->config->get('error_display_url').'/n/2580?r='.urlencode($this->request->getFullUrlPath()));
-			return;
-		}
-		$t_element = new ca_metadata_elements($t_attr->get('element_id'));
-		$this->request->setParameter(Datamodel::primaryKey($table_num), $t_attr->get('row_id'));
-
-		list($subject_id, $t_subject) = $this->_initView($options);
-		$ps_version = $this->request->getParameter('version', pString);
-
-
-		if (!$this->_checkAccess($t_subject)) { return false; }
-
-		//
-		// Does user have access to bundle?
-		//
-		if (($this->request->user->getBundleAccessLevel($this->ops_table_name, $t_element->get('element_code'))) < __CA_BUNDLE_ACCESS_READONLY__) {
-			$this->response->setRedirect($this->request->config->get('error_display_url').'/n/2580?r='.urlencode($this->request->getFullUrlPath()));
-			return;
-		}
-
-		$t_attr_val->useBlobAsFileField(true);
-
-		$o_view = new View($this->request, $this->request->getViewsDirectoryPath().'/bundles/');
-
-		// get value
-		$t_element = new ca_metadata_elements($t_attr_val->get('element_id'));
-		// check that value is a file attribute
-		if ($t_element->get('datatype') != 15) { 	// 15=file
-			return;
-		}
-		$o_view->setVar('archive_path', $t_attr_val->getFilePath('value_blob'));
-		$o_view->setVar('archive_name', ($name = trim($t_attr_val->get('value_longtext2'))) ? $name : _t("downloaded_file"));
-
-		// send download
-		$this->response->addContent($o_view->render('download_file_binary.php'));
+	public function DownloadAttributeFile($options=null) {
+		return $this->downloadAttribute(15);
 	}
-	# -------------------------------------------------------
-	# Media attribute bundle download
-	# -------------------------------------------------------
-	/**
-	 * Initiates user download of media stored in a media attribute, returning file in response to request.
-	 * Adds download output to response directly. No view is used.
-	 *
-	 * @param array $pa_options Array of options passed through to _initView
-	 */
+
 	public function DownloadAttributeMedia($options=null) {
-		if (!($value_id = $this->request->getParameter('value_id', pInteger))) { return; }
-		$t_attr_val = new ca_attribute_values($value_id);
-		if (!$t_attr_val->getPrimaryKey()) { return; }
-		$t_attr = new ca_attributes($t_attr_val->get('attribute_id'));
-		tadlRequireCatalogueRecord($this->request, Datamodel::getTableName($t_attr->get('table_num')), $t_attr->get('row_id'));
+		return $this->downloadAttribute(16);
+	}
 
-		$t_element = new ca_metadata_elements($t_attr->get('element_id'));
-		$table = $this->request->getParameter('table', pString);
-		$this->request->setParameter(Datamodel::primaryKey($table), $t_attr->get('row_id'));
+	public function DownloadVTT($options=null) {
+		return $this->detailNotFound();
+	}
 
-		if(!($t_subject = Datamodel::getInstance($table))) {
-			throw new ApplicationException(_t('Invalid table'));
+	private function downloadAttribute(int $datatype): void {
+		$value = new ca_attribute_values((int)$this->request->getParameter('value_id', pInteger));
+		if (!$value->getPrimaryKey()) { $this->detailNotFound(); return; }
+
+		$attribute = new ca_attributes($value->get('attribute_id'));
+		$table = Datamodel::getTableName($attribute->get('table_num'));
+		$requested_table = $this->request->getParameter('table', pString);
+		// Use the stored owner rather than a request-supplied table.
+		if (!$attribute->getPrimaryKey() || $table !== 'ca_objects' || ($requested_table && $requested_table !== $table)) {
+			$this->detailNotFound();
+			return;
 		}
-		$subject_id = $this->request->getParameter($t_subject->primaryKey(), pInteger);
-		$t_subject->load($subject_id);
+		$owner = Datamodel::getInstance($table);
+		if (!$owner || !$owner->load((int)$attribute->get('row_id'))) { $this->detailNotFound(); return; }
 
-		$version = $this->request->getParameter('version', pString);
-
-		//if (!$this->_checkAccess($t_subject)) { return false; }
-
-		//
-		// Does user have access to bundle?
-		//
-		if (($this->request->user->getBundleAccessLevel($this->ops_table_name, $t_element->get('element_code'))) < __CA_BUNDLE_ACCESS_READONLY__) {
-			$this->response->setRedirect($this->request->config->get('error_display_url').'/n/2580?r='.urlencode($this->request->getFullUrlPath()));
+		$detail = caGetDetailForType($table, $owner->getTypeID());
+		if (!$detail) { $this->detailNotFound(); return; }
+		$allow = $this->opa_detail_types[$detail]['options']['allowDownloadForMetadataElements'] ?? [];
+		$bundle = new ca_metadata_elements($attribute->get('element_id'));
+		$bundle_code = $bundle->get('element_code');
+		$element = new ca_metadata_elements($value->get('element_id'));
+		if (!is_array($allow) || !$bundle_code || !in_array($bundle_code, $allow, true)
+			|| (int)$element->get('datatype') !== $datatype || !$this->isReadableDetailRecord($owner, $bundle_code)) {
+			$this->detailNotFound();
 			return;
 		}
 
-		$t_attr_val->useBlobAsMediaField(true);
-		if (!in_array($version, $t_attr_val->getMediaVersions('value_blob'))) { $version = 'original'; }
-
-		$o_view = new View($this->request, $this->request->getViewsDirectoryPath().'/bundles/');
-
-		// get value
-		$t_element = new ca_metadata_elements($t_attr_val->get('element_id'));
-
-		// check that value is a media attribute
-		if ($t_element->get('datatype') != 16) { 	// 16=media
-			return;
-		}
-
-		$path = $t_attr_val->getMediaPath('value_blob', $version);
-		$path_ext = pathinfo($path, PATHINFO_EXTENSION);
-		if ($name = trim($t_attr_val->get('value_longtext2'))) {
-			$filename = pathinfo($name, PATHINFO_FILENAME);
-			$name = "{$filename}.{$path_ext}";
+		$name = trim((string)$value->get('value_longtext2'));
+		if ($datatype === 15) {
+			$value->useBlobAsFileField(true);
+			$path = $value->getFilePath('value_blob');
+			$name = $name ?: _t('downloaded_file');
 		} else {
-			$name = _t("downloaded_file.%1", $path_ext);
+			$value->useBlobAsMediaField(true);
+			$version = $this->request->getParameter('version', pString) ?: 'original';
+			if (!in_array($version, (array)$value->getMediaVersions('value_blob'), true)) {
+				$this->detailNotFound();
+				return;
+			}
+			$path = $value->getMediaPath('value_blob', $version);
+			$name = ($name ? pathinfo($name, PATHINFO_FILENAME) : _t('downloaded_file')).'.'.pathinfo((string)$path, PATHINFO_EXTENSION);
 		}
+		if (!is_string($path) || !is_file($path) || !is_readable($path)) { $this->detailNotFound(); return; }
 
-		$o_view->setVar('archive_path', $path);
-		$o_view->setVar('archive_name', $name);
-
-		// send download
-		$this->response->addContent($o_view->render('download_file_binary.php'));
+		$view = new View($this->request, $this->request->getViewsDirectoryPath().'/bundles/');
+		$view->setVar('archive_path', $path);
+		$view->setVar('archive_name', $name);
+		$this->response->addContent($view->render('download_file_binary.php'));
 	}
 	# -------------------------------------------------------
 	# User annotations
@@ -1153,6 +928,9 @@ class DetailController extends FindController {
 		$representation_id = $this->request->getParameter('representation_id', pInteger);
 		tadlRequireCatalogueRecord($this->request, 'ca_object_representations', $representation_id);
 		$t_rep = new ca_object_representations($representation_id);
+		if (!$this->canViewAnnotations($t_rep)) {
+			return $this->detailNotFound();
+		}
 
 		$annotations_raw = array_map(function($v) { $v['locked'] = 1; return $v; }, $t_rep->getAnnotations());
 		if($this->request->isLoggedIn()) {
@@ -1269,8 +1047,8 @@ class DetailController extends FindController {
 		}
 		tadlRequireCatalogueRecord($this->request, $pt_subject->tableName(), $pt_subject->getPrimaryKey());
 
-		$merged_options = array_merge($local_options, $options, ['noOverlay' => true, 'showAnnotations' => true, 'checkAccess' => $this->opa_access_values]);
-		if($merged_options['inline']){
+		$merged_options = array_merge($local_options, $options, ['noOverlay' => true, 'showAnnotations' => (bool)($local_options['enableAnnotations'] ?? false), 'checkAccess' => $this->opa_access_values]);
+		if(!empty($merged_options['inline'])){
 			$merged_options['noOverlay'] = false;
 		}
 
@@ -1413,6 +1191,33 @@ class DetailController extends FindController {
 		tadlRequireCatalogueRecord($this->request, $pt_subject->tableName(), $pt_subject->getPrimaryKey());
 
 		$this->response->addContent(caMediaDataAutocomplete($this->request, caGetMediaIdentifier($this->request), $pt_subject, ['display' => $ps_display_type, 'context' => $this->request->getParameter('context', pString)]));
+	}
+
+	private function detailNotFound(): void {
+		$this->response->addHeader('Cache-Control', 'private, no-store');
+		$this->response->setHTTPResponseCode(404, 'Not Found');
+	}
+
+	private function isReadableDetailRecord($record, string $bundle): bool {
+		return $record->getPrimaryKey()
+			&& tadlCatalogueAllows($this->request, $record->tableName(), $record->getPrimaryKey())
+			&& !$record->get('deleted')
+			&& in_array((int)$record->get('access'), $this->opa_access_values, true)
+			&& $record->isReadable($this->request, $bundle)
+			&& (!caACLIsEnabled($record, ['forPawtucket' => true])
+				|| $record->checkACLAccessForUser($this->request->user) >= __CA_ACL_READONLY_ACCESS__);
+	}
+
+	private function canDownloadRepresentation($owner, $representation, string $version): bool {
+		return $this->isReadableDetailRecord($representation, 'media')
+			&& caObjectsDisplayDownloadLink($this->request, $owner->getPrimaryKey(), $representation)
+			&& in_array($version, (array)caGetAvailableDownloadVersions($this->request,
+				$representation->getMediaInfo('media', 'INPUT', 'MIMETYPE')), true);
+	}
+
+	private function canViewAnnotations($representation): bool {
+		return (bool)($this->opa_detail_types['objects']['options']['enableAnnotations'] ?? false)
+			&& $this->isReadableDetailRecord($representation, 'media');
 	}
 	# -------------------------------------------------------
 	/**

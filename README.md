@@ -1,6 +1,6 @@
 # KCL newspaper archive theme
 
-A standalone Pawtucket 2.0.10 theme for Kalkaska County Library's single newspaper
+A standalone Pawtucket theme for Kalkaska County Library's single newspaper
 collection, covering 1879–2012. Install this checkout as `themes/kcl/`; no TADL
 theme, sibling checkout, symlink, submodule, Composer install or frontend build
 is required. See [DEPENDENCIES.md](DEPENDENCIES.md) for application prerequisites.
@@ -60,8 +60,8 @@ The initial instance was provisioned November 9, 2026 at
 [history.kalkaskalibrary.org](https://history.kalkaskalibrary.org/), with a
 separate Pawtucket 2.0.10 installation. The newspaper import is complete, and the
 archive retains its final static media map without scheduled regeneration.
-The planned 2.0.12 upgrade is separate work; review the native controller and
-viewer API adaptations during that upgrade.
+The theme includes 2.0.12 detail-controller compatibility. Recheck the deployed
+application and media guard after upgrading the core.
 
 - `tadl_catalogue_root_idno = kcl` bounds results, details and media to the actual
   KCL hierarchy. Missing or ambiguous roots deny material. Native publication,
@@ -83,6 +83,8 @@ viewer API adaptations during that upgrade.
   [MEDIA_ALLOWLIST.md](support/MEDIA_ALLOWLIST.md). PDF byte-range delivery remains
   native. Never expose the shared media tree through an unguarded alias or enable
   the unguarded Tilepic PHP extractor.
+- Issue downloads check attachment, KCL membership and native media permissions.
+  Metadata file downloads and annotations are disabled in the detail configuration.
 
 From this checkout, deploy only KCL with:
 
@@ -106,8 +108,8 @@ native search; it does not process catalogue data.
 
 ## Checks and layout preview
 
-Use PHP 8.3 with DOM, mbstring, SQLite, fileinfo and `proc_open`, Node.js and a
-stock Pawtucket 2.0.10 reference checkout. Tests are synthetic and do not load a
+Use PHP 8.3 or later with DOM, mbstring, SQLite, fileinfo and `proc_open`, Node.js and
+a stock Pawtucket 2.0.12 reference checkout. Tests are synthetic and do not load a
 configured application or database. Pass the reference path explicitly:
 
 ```sh

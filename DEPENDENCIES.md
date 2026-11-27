@@ -6,9 +6,11 @@ helpers, plugins, views, configuration, CSS, scripts, fonts and adapted viewer
 are owned regular files. Historical `tadl*` symbols are internal names; source
 provenance is recorded in [BUNDLED_RUNTIME.md](BUNDLED_RUNTIME.md).
 
-Install the repository as `themes/kcl/` in a working Pawtucket 2.0.10 application
-connected to the intended Providence database and media. The verified web target
-is PHP 8.3. Pawtucket still supplies its standard libraries and application assets,
+Install the repository as `themes/kcl/` in a working Pawtucket 2.0.12 application
+connected to the intended Providence database and media. The theme is also
+checked offline against 2.0.10 for the upgrade transition. Use a web PHP runtime
+that meets the application's installed dependency requirements. Pawtucket supplies
+its standard libraries and application assets,
 including Bootstrap, jQuery, PDF.js, native media processing and optional Dompdf.
 The theme has no separate Composer or npm runtime installation.
 
@@ -23,7 +25,9 @@ setting or replacing the boundary with unrestricted native templates.
 
 The local `conf/media_display.conf` preserves the issue-page first-page preview
 and full PDF.js dialog. Native viewers, downloads, callbacks and media identifiers
-retain their original access checks. The physical fatal-error view supplies
+retain their access checks. The detail controller binds representation downloads
+to a readable owning issue. The metadata file allowlist is empty and annotations
+are disabled. The physical fatal-error view supplies
 missing/private 404 responses; native fatal-error lookup does not use ordinary
 view resolution.
 

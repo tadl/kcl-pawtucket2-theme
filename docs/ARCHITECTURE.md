@@ -1,6 +1,6 @@
 # Architecture and configuration
 
-KCL presents one newspaper collection through Pawtucket 2.0.10. It owns its custom
+KCL presents one newspaper collection through Pawtucket. It owns its custom
 runtime, templates, configuration and assets. Stock Pawtucket provides the
 application framework, default configuration/views, Bootstrap, jQuery and PDF.js.
 There is no custom parent theme or build step. See the
@@ -54,8 +54,8 @@ directory, so a helper's top-level code affects all requests. Keep dependencies
 local and avoid adding diagnostic scripts there. The local
 [SearchController.php](../controllers/SearchController.php) guards legacy export
 requests before loading the stock search controller. Browse and Detail retain
-adapted 2.0.10 controller implementations; compare their native counterparts when
-upgrading. The physical fatal-error view is also required because native fatal
+owned controller implementations; compare their native counterparts when upgrading.
+The physical fatal-error view is also required because native fatal
 error lookup does not use the ordinary inherited view resolver.
 
 ## Configuration contracts
@@ -66,7 +66,7 @@ error lookup does not use the ordinary inherited view resolver.
 | [global.conf](../conf/global.conf) | `kcl_issue_date_element = date.dates_value`, shared by decade links, sorting and issue display |
 | [browse.conf](../conf/browse.conf) | Object-only Images/List browsing; no facets; Date/Title/Relevance sorts; 36 default results; `cache_timeout = 0` |
 | [search.conf](../conf/search.conf) | Object search and sorting; no sample advanced-search forms |
-| [detail.conf](../conf/detail.conf) | Native PDF download, navigation arrows, no filename caption, comments, sharing or record-summary PDF action |
+| [detail.conf](../conf/detail.conf) | Native issue PDF download and navigation arrows. Filename captions, comments, sharing, annotations, metadata file downloads and record-summary PDF actions are disabled |
 | [media_display.conf](../conf/media_display.conf) | Static detail preview through TileViewer, `tilepic` with `mediumlarge` fallback; full PDF.js in the overlay |
 | [front.conf](../conf/front.conf) | No featured set on the homepage |
 | [thumbnail_focus.conf](../conf/thumbnail_focus.conf) | Optional private face-suggestion directory; missing suggestions fall back without a detector service |

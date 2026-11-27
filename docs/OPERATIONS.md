@@ -7,7 +7,7 @@ configuration and rollback evidence outside this public repository.
 
 ## Prepare an instance
 
-Use a working Pawtucket 2.0.10 application with its required libraries, PHP 8.3
+Use a working Pawtucket 2.0.12 application with its required libraries, PHP
 extensions, database connection and media configuration. Verify the installed
 Providence/Pawtucket versions rather than assuming a theme checkout supplies them.
 See [DEPENDENCIES.md](../DEPENDENCIES.md).
@@ -176,8 +176,9 @@ Preserve current files and catalogue/session/media state. Address PHP path bindi
 in the web SAPI if necessary; do not globally reset caches or alter access controls
 as a substitute for restoring consistent source.
 
-The repository baseline is 2.0.10; 2.0.12 is planned separately. Before upgrading,
-compare native controller and view APIs, configuration resolution, result contexts,
-Redis key behavior and the PDF.js/TileViewer keyboard bridge. Run the offline suite
-against the candidate application, then repeat browser/access/static-media checks
-in staging. The CI reference remains pinned until compatibility is verified.
+The CI reference is Pawtucket 2.0.12. Before a future upgrade, compare native
+controller and view APIs, configuration resolution, result contexts, Redis
+behavior and the PDF.js/TileViewer keyboard bridge. Run the offline suite against
+the candidate, then repeat browser, download and access checks in staging.
+Verify that an allowed original PDF returns a partial response to a range request
+and an unlisted path is denied by the retained map.

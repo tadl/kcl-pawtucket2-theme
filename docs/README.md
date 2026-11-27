@@ -13,9 +13,8 @@ commands. These guides cover maintaining KCL independently of other themes.
 | [Static media guard](../support/MEDIA_ALLOWLIST.md) | Retained exact-path publication map, deliberate manual updates and direct-media protection |
 | [Bundled runtime provenance](../BUNDLED_RUNTIME.md) | TADL source baseline, owned code and licenses |
 
-The supported baseline is Pawtucket 2.0.10 and PHP 8.3. The planned application
-upgrade needs its own compatibility review; these guides do not establish that
-a newer version has been tested.
+The offline suite targets Pawtucket 2.0.12. Verify the installed application,
+PHP dependencies and public media authorization on the deployment itself.
 
 Keep credentials, host inventories, Anubis keys/policies, library IP allowlists,
 catalogue exports, logs and deployment backups in private operational records.

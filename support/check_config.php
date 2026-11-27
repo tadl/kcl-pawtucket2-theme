@@ -38,7 +38,13 @@ $date_element = $configs['global.conf']->get('kcl_issue_date_element');
 checkKclConfig($types['objects']['sortBy']['Date'] === 'ca_objects.'.$date_element, 'Issue date sort does not match the configured date field.');
 checkKclConfig(array_keys($configs['search.conf']->getAssoc('multisearchTypes')) === ['objects'], 'Default unrelated searches were retained.');
 checkKclConfig($configs['search.conf']->getAssoc('advancedSearchTypes') === [], 'Default sample advanced forms were retained.');
-checkKclConfig(array_keys($configs['detail.conf']->getAssoc('detailTypes')) === ['objects'], 'Default unrelated detail types were retained.');
+$detail_types = $configs['detail.conf']->getAssoc('detailTypes');
+checkKclConfig(array_keys($detail_types) === ['objects'], 'Default unrelated detail types were retained.');
+$detail_options = $detail_types['objects']['options'];
+foreach (['enableComments', 'enableShare', 'enablePDF', 'enableAnnotations'] as $feature) {
+	checkKclConfig((string)$detail_options[$feature] === '0', 'KCL detail must keep '.$feature.' disabled.');
+}
+checkKclConfig($detail_options['allowDownloadForMetadataElements'] === [], 'KCL must authorize newspaper representations separately from metadata file downloads.');
 checkKclConfig((string)$configs['app.conf']->get('dont_enforce_access_settings') === '0', 'Native access enforcement must remain enabled.');
 $app = $configs['app.conf'];
 checkKclConfig((string)$app->get('allowThemeInheritance') === '0', 'KCL must retain its own configuration.');

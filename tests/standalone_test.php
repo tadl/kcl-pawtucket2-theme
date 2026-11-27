@@ -99,7 +99,7 @@ try {
 		'tests/semantic_html_test.php','tests/navigation_test.php','tests/media_panel_test.php','tests/decade_links_test.php',
 		'tests/error_view_test.php','tests/media_allowlist_test.php','tests/catalogue_scope_test.php',
 		'tests/catalogue_browse_scope_test.php','tests/record_access_test.php','tests/result_cache_test.php',
-		'tests/image_download_test.php'];
+		'tests/image_download_test.php','tests/detail_access_test.php'];
 	foreach ($commands as $file) {
 		standaloneRun([...$php, $theme.'/'.$file, $core], $theme);
 	}

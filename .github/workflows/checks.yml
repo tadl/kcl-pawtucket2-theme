@@ -27,11 +27,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y php8.3-cli php8.3-xml php8.3-mbstring php8.3-sqlite3
           sudo update-alternatives --set php /usr/bin/php8.3
-      - name: Fetch stock Pawtucket 2.0.10 reference
+      - name: Fetch stock Pawtucket 2.0.12 reference
         run: |
           reference="$RUNNER_TEMP/pawtucket2"
-          git clone --filter=blob:none --sparse --depth=1 --branch 2.0.10 https://github.com/collectiveaccess/pawtucket2.git "$reference"
-          test "$(git -C "$reference" rev-parse HEAD)" = 3d4fac153fa623c0ed93907500377aeb37666c10
+          git clone --filter=blob:none --sparse --depth=1 --branch 2.0.12 https://github.com/collectiveaccess/pawtucket2.git "$reference"
+          test "$(git -C "$reference" rev-parse HEAD)" = 34467e9974e6e7525c55c39b4aced584eb873d21
           git -C "$reference" sparse-checkout set app/lib app/conf assets/bootstrap assets/jquery assets/pdfjs themes/default
           echo "KCL_REFERENCE_ROOT=$reference" >> "$GITHUB_ENV"
       - name: Check syntax

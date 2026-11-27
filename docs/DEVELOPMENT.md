@@ -8,11 +8,11 @@ Git.
 
 ## Local requirements
 
-- PHP 8.3 CLI with DOM/XML, JSON, mbstring, PDO SQLite, fileinfo and zlib;
+- PHP 8.3 or later CLI with DOM/XML, JSON, mbstring, PDO SQLite, fileinfo and zlib;
   `proc_open` must be available. Check that `php` selects the intended interpreter.
 - Node.js; CI uses Node 24. Some PHP suites execute JavaScript through Node.
 - Bash; deployment checks use fake transfer tools and work with macOS Bash 3.2.
-- A stock Pawtucket 2.0.10 reference checkout. It supplies native source and
+- A stock Pawtucket 2.0.12 reference checkout. It supplies native source and
   application assets for checks; it does not need an installed database or
   configured `setup.php`. Pass its absolute path explicitly.
 
@@ -32,7 +32,7 @@ From `/path/to/kcl`, start with the suites related to the change:
 | CSS, scripts, fonts and rendered structure | `php tests/assets_test.php /path/to/pawtucket2`; `php tests/semantic_html_test.php` |
 | Mobile navigation disclosure and resizing | `php tests/navigation_test.php` |
 | Document preview, dialog and keyboard bridge | `php tests/media_display_test.php /path/to/pawtucket2`; `php tests/media_panel_test.php /path/to/pawtucket2` |
-| Downloads and media guard | `php tests/image_download_test.php`; `php tests/media_allowlist_test.php` |
+| Downloads and media guard | `php tests/detail_access_test.php`; `php tests/image_download_test.php`; `php tests/media_allowlist_test.php` |
 | Cache, errors and deployment helper | `php tests/result_cache_test.php`; `php tests/error_view_test.php`; `php tests/deploy_theme_test.php` |
 
 Run the complete set before submitting a runtime change:
